@@ -245,6 +245,10 @@
       <h1 translate="yes" class="font-serif text-headline-xl md:text-display-hero mb-element-gap-lg" id="chapter-title"></h1>
       <div class="w-16 border-t rd-rule mb-stack-gap-xl"></div>
       <div translate="yes" id="chapter-body" style="font-size:18px;line-height:1.8"></div>
+      <!-- Cierre de volumen: va fuera del cuerpo para no contar como párrafo
+           del capítulo (ni en las citas, ni en el conteo, ni en la voz). -->
+      <p translate="yes" id="volume-end"
+         class="hidden font-sans text-body-sm rd-muted text-center tracking-[0.15em] mt-stack-gap-xl"></p>
 
       <!-- Compositor: se abre bajo el texto con la cita ya puesta -->
       <div id="composer" class="hidden mt-stack-gap-xl rounded-xl bg-surface-container-low border border-secondary-container/30 p-card-padding-sm font-sans">
@@ -1581,6 +1585,10 @@ async function loadChapter(n, push = true) {
     document.getElementById('chapter-kicker').textContent = `Capítulo ${chapter.number}`;
     document.getElementById('chapter-title').textContent = chapter.title || `Capítulo ${chapter.number}`;
     renderBody(chapter.body);
+
+    const fin = document.getElementById('volume-end');
+    fin.textContent = chapter.volumeEnd || '';
+    fin.classList.toggle('hidden', !chapter.volumeEnd);
 
     document.getElementById('progress-bar').style.width = Math.round((chapter.number / duel.totalChapters) * 100) + '%';
     document.getElementById('btn-prev').disabled = !chapter.hasPrev;

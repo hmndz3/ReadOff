@@ -994,6 +994,18 @@ app.post('/api/duels/:id/source', auth, async (req, res) => {
 });
 
 // ---------- Lector de capítulos (caché local) ----------
+// La fuente no marca dónde acaba cada volumen (el campo `volume` viene vacío),
+// así que los cierres se anotan aquí: por slug de novela, el último capítulo de
+// cada volumen con la línea que se pinta al final del texto.
+const VOLUME_ENDS = {
+  'lord-of-the-mysteries': { 946: '(END OF VOLUME 4 - UNDYING)' },
+  'es:lord-of-the-mysteries': { 946: '(FIN DEL VOLUMEN 4 - UNDYING)' },
+};
+
+function volumeEndOf(slug, number) {
+  return (VOLUME_ENDS[slug] || {})[number] || null;
+}
+
 // El texto se descarga de la fuente una sola vez por capítulo y queda guardado.
 async function fetchChapter(slug, number) {
   const cached = db.prepare('SELECT * FROM chapters WHERE slug = ? AND number = ?').get(slug, number);
@@ -1027,6 +1039,7 @@ app.get('/api/duels/:id/chapters/:n', auth, async (req, res) => {
         number: c.number,
         title: c.title,
         body: c.body,
+        volumeEnd: volumeEndOf(duel.source_slug, n),
         hasNext: n < duel.total_chapters,
         hasPrev: n > 1,
       },
