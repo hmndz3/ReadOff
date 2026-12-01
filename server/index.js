@@ -1006,20 +1006,113 @@ function volumeEndOf(slug, number) {
   return (VOLUME_ENDS[slug] || {})[number] || null;
 }
 
-// El texto se descarga de la fuente una sola vez por capítulo y queda guardado.
-async function fetchChapter(slug, number) {
-  const cached = db.prepare('SELECT * FROM chapters WHERE slug = ? AND number = ?').get(slug, number);
-  if (cached) return cached;
-  const r = await fetch(`${CHIKARI}/api/novels/${slug}/chapters/${number}/read`, { headers: UA });
-  if (!r.ok) throw new Error(r.status === 404 ? 'Ese capítulo no existe todavía' : 'No se pudo obtener el capítulo');
-  const c = await r.json();
-  if (c.locked) throw new Error(c.lock_reason || 'Ese capítulo aún no está disponible');
+const SLUG_OK = /^[a-z0-9-]{2,80}$/;
+const FETCH_TIMEOUT = 15000; // una fuente que tarda más que esto ya no va a contestar
+const REINTENTOS = 3; // la primera más dos: un bache de un segundo no corta la lectura
+
+function guardarCapitulo(slug, number, c) {
   db.prepare(
     `INSERT OR REPLACE INTO chapters (slug, number, title, body, next_number, prev_number)
      VALUES (?, ?, ?, ?, ?, ?)`
   ).run(slug, number, c.title || '', c.body || '', c.next_number ?? null, c.prev_number ?? null);
   return db.prepare('SELECT * FROM chapters WHERE slug = ? AND number = ?').get(slug, number);
 }
+
+// Un fallo del que no sirve reintentar: el capítulo no está o nos cierran la puerta.
+class ErrorFuente extends Error {
+  constructor(mensaje, definitivo) {
+    super(mensaje);
+    this.definitivo = definitivo;
+  }
+}
+
+// El texto se descarga de la fuente una sola vez por capítulo y queda guardado.
+// La fuente está detrás de Cloudflare y bloquea las IP de los centros de datos:
+// el mismo capítulo que se baja sin problema desde una casa devuelve 403 desde
+// el servidor desplegado. Por eso el texto también se puede sembrar desde fuera
+// con scripts/precargar.js, que corre en una máquina a la que sí le abren.
+async function fetchChapter(slug, number) {
+  const cached = db.prepare('SELECT * FROM chapters WHERE slug = ? AND number = ?').get(slug, number);
+  if (cached) return cached;
+  let ultimo;
+  for (let intento = 1; intento <= REINTENTOS; intento++) {
+    try {
+      const r = await fetch(`${CHIKARI}/api/novels/${slug}/chapters/${number}/read`, {
+        headers: UA,
+        signal: AbortSignal.timeout(FETCH_TIMEOUT),
+      });
+      if (r.status === 404) throw new ErrorFuente('Ese capítulo no existe todavía', true);
+      if (r.status === 403)
+        throw new ErrorFuente('La fuente está bloqueando a este servidor. Hay que precargar el capítulo.', true);
+      if (!r.ok) throw new ErrorFuente(`La fuente respondió ${r.status}. Vuelve a intentarlo.`, false);
+      const c = await r.json();
+      if (c.locked) throw new ErrorFuente(c.lock_reason || 'Ese capítulo aún no está disponible', true);
+      return guardarCapitulo(slug, number, c);
+    } catch (e) {
+      if (e instanceof ErrorFuente && e.definitivo) throw e;
+      ultimo = e instanceof ErrorFuente ? e : new ErrorFuente('No se pudo obtener el capítulo. Vuelve a intentarlo.', false);
+      if (intento < REINTENTOS) await new Promise((r) => setTimeout(r, 400 * intento));
+    }
+  }
+  throw ultimo;
+}
+
+// ---------- Siembra del caché desde fuera ----------
+// Cuando la fuente bloquea la IP del servidor, el texto lo trae una máquina a
+// la que sí le abren (scripts/precargar.js) y lo deja aquí. Va con su propio
+// token porque no lo pide un navegador con sesión, sino un guion.
+const PRELOAD_TOKEN = process.env.PRELOAD_TOKEN || '';
+const jsonCapitulo = express.json({ limit: '2mb' });
+
+function preloadAuth(req, res, next) {
+  const dado = Buffer.from(String(req.get('x-preload-token') || ''));
+  const bueno = Buffer.from(PRELOAD_TOKEN);
+  if (!PRELOAD_TOKEN) return res.status(503).json({ error: 'La precarga no está habilitada en este servidor' });
+  if (dado.length !== bueno.length || !crypto.timingSafeEqual(dado, bueno))
+    return res.status(401).json({ error: 'Token de precarga no válido' });
+  next();
+}
+
+function rangoPedido(req) {
+  const desde = parseInt(req.query.desde, 10);
+  const hasta = parseInt(req.query.hasta, 10);
+  if (!Number.isInteger(desde) || !Number.isInteger(hasta)) return null;
+  if (desde < 1 || hasta < desde || hasta - desde > 1000) return null;
+  return { desde, hasta };
+}
+
+// Qué capítulos de un rango faltan en el caché: así el guion no vuelve a bajar
+// lo que ya está.
+app.get('/api/source/:slug/faltantes', preloadAuth, (req, res) => {
+  const slug = String(req.params.slug || '').toLowerCase();
+  if (!SLUG_OK.test(slug)) return res.status(400).json({ error: 'Slug no válido' });
+  const rango = rangoPedido(req);
+  if (!rango) return res.status(400).json({ error: 'Rango no válido' });
+  const hay = new Set(
+    db
+      .prepare('SELECT number FROM chapters WHERE slug = ? AND number BETWEEN ? AND ?')
+      .all(slug, rango.desde, rango.hasta)
+      .map((r) => r.number)
+  );
+  const faltan = [];
+  for (let n = rango.desde; n <= rango.hasta; n++) if (!hay.has(n)) faltan.push(n);
+  res.json({ slug, faltan });
+});
+
+app.put('/api/source/:slug/chapters/:n', preloadAuth, jsonCapitulo, (req, res) => {
+  const slug = String(req.params.slug || '').toLowerCase();
+  if (!SLUG_OK.test(slug)) return res.status(400).json({ error: 'Slug no válido' });
+  const n = parseInt(req.params.n, 10);
+  if (!Number.isInteger(n) || n < 1 || n > 100000) return res.status(400).json({ error: 'Capítulo no válido' });
+  const b = req.body || {};
+  const title = String(b.title || '').slice(0, 500);
+  const body = String(b.body || '');
+  if (!body.trim()) return res.status(400).json({ error: 'El capítulo viene sin texto' });
+  if (body.length > 400000) return res.status(400).json({ error: 'El capítulo es demasiado largo' });
+  const num = (v) => (Number.isInteger(parseInt(v, 10)) ? parseInt(v, 10) : null);
+  guardarCapitulo(slug, n, { title, body, next_number: num(b.nextNumber), prev_number: num(b.prevNumber) });
+  res.json({ guardado: { slug, number: n, chars: body.length } });
+});
 
 app.get('/api/duels/:id/chapters/:n', auth, async (req, res) => {
   const duel = getMyDuel(req, res);

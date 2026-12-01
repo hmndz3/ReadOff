@@ -279,6 +279,9 @@
     <div id="error-box" class="hidden flex-col items-center text-center gap-element-gap-md py-24">
       <span translate="no" class="material-symbols-outlined text-error text-[40px]">error</span>
       <p class="font-sans text-body-md rd-muted" id="error-msg"></p>
+      <button id="error-retry" type="button" class="inline-flex items-center gap-1.5 px-5 py-3 rounded-lg bg-primary-container hover:bg-tertiary-fixed-dim text-on-primary-container font-sans text-label-md font-bold transition-all active:scale-95 disabled:opacity-40 disabled:pointer-events-none">
+        <span translate="no" class="material-symbols-outlined text-[18px]">refresh</span><span>Reintentar</span>
+      </button>
       <a id="error-back" href="/duelos" class="font-sans text-label-md text-primary hover:underline">← Volver al duelo</a>
     </div>
 
@@ -1633,6 +1636,14 @@ async function loadChapter(n, push = true) {
     const box = document.getElementById('error-box');
     box.classList.remove('hidden');
     box.classList.add('flex');
+    // Sin esto, un fallo de la fuente deja la lectura muerta: el único camino
+    // era salirse al duelo y volver a entrar.
+    const btn = document.getElementById('error-retry');
+    btn.disabled = false;
+    btn.onclick = () => {
+      btn.disabled = true;
+      loadChapter(n, push);
+    };
   }
 }
 
