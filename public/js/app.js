@@ -741,3 +741,12 @@ function vigilarFuenteIconos() {
   }
 }
 document.addEventListener('DOMContentLoaded', vigilarFuenteIconos);
+
+/* Arranque sin señal. El service worker guarda la página y lo que necesita
+   para pintarse; los capítulos los guarda aparte el propio lector. Si el
+   navegador no lo soporta, la app sigue funcionando igual con conexión. */
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js').catch(() => {});
+  });
+}

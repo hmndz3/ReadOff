@@ -4,6 +4,8 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>ReadOff — Lector</title>
 <link rel="icon" href="/img/logo.svg" type="image/svg+xml">
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#12151C">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,500;0,600;0,700;1,600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Lora:ital,wght@0,400;0,500;1,400&display=swap" rel="stylesheet">
 <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" rel="stylesheet">
@@ -110,6 +112,10 @@
       <span translate="no" class="material-symbols-outlined align-middle">help</span>
       <span id="q-count" class="hidden absolute -top-0.5 -right-0.5 min-w-[16px] h-4 px-1 rounded-full bg-secondary-container text-on-secondary-container font-sans text-[9px] font-extrabold leading-4 text-center"></span>
     </a>
+    <button id="btn-descargas" class="shrink-0 relative p-2 rounded-lg text-on-surface-variant hover:text-primary hover:bg-surface-container-high transition-all" aria-label="Descargar capítulos para leer sin señal" type="button">
+      <span translate="no" class="material-symbols-outlined align-middle">download_for_offline</span>
+      <span id="d-count" class="hidden absolute -top-0.5 -right-0.5 min-w-[16px] h-4 px-1 rounded-full bg-primary-container text-on-primary-container font-sans text-[9px] font-extrabold leading-4 text-center"></span>
+    </button>
     <button id="btn-settings" class="shrink-0 p-2 rounded-lg text-on-surface-variant hover:text-primary hover:bg-surface-container-high transition-all" aria-label="Ajustes de lectura" type="button">
       <span translate="no" class="material-symbols-outlined align-middle">text_fields</span>
     </button>
@@ -212,6 +218,55 @@
   </div>
 </div>
 
+<!-- Panel de descargas: capítulos guardados en este teléfono -->
+<div id="descargas" class="hidden fixed top-16 left-0 right-0 z-40 bg-surface-container-low/98 backdrop-blur-xl border-b border-surface-container-highest/50 shadow-2xl">
+  <div class="max-w-[1100px] mx-auto px-gutter-mobile py-card-padding-sm flex flex-col gap-element-gap-lg">
+
+    <div>
+      <p class="font-sans text-label-md text-on-surface flex items-center gap-1.5">
+        <span translate="no" class="material-symbols-outlined text-[18px] text-primary">download_for_offline</span>
+        Leer sin señal
+      </p>
+      <p class="font-sans text-body-sm rd-muted mt-1" id="d-resumen">Comprobando lo que tienes guardado…</p>
+    </div>
+
+    <div class="flex items-center justify-between gap-element-gap-md flex-wrap">
+      <span class="font-sans text-label-md text-on-surface-variant shrink-0">Descargar desde donde vas</span>
+      <div class="flex items-center gap-element-gap-sm">
+        <input id="d-cuantos" type="number" min="1" max="300" value="50" inputmode="numeric"
+          class="w-24 rounded-lg bg-surface-container-lowest border border-surface-container-highest px-3 py-2 font-sans text-label-md text-on-surface outline-none focus:border-primary-container" aria-label="Cuántos capítulos descargar">
+        <span class="font-sans text-label-md rd-muted">capítulos</span>
+        <button id="d-bajar" type="button" class="shrink-0 inline-flex items-center gap-1.5 px-5 py-2 rounded-lg bg-primary-container hover:bg-tertiary-fixed-dim text-on-primary-container font-sans text-label-md font-bold transition-all active:scale-95 disabled:opacity-40 disabled:pointer-events-none">
+          <span translate="no" class="material-symbols-outlined text-[18px]">download</span> Descargar
+        </button>
+      </div>
+    </div>
+
+    <div id="d-progreso" class="hidden">
+      <div class="h-1.5 rounded-full bg-surface-container-lowest overflow-hidden">
+        <div id="d-barra" class="h-full bg-primary-container transition-all duration-200" style="width:0%"></div>
+      </div>
+      <p class="font-sans text-body-sm rd-muted mt-element-gap-sm" id="d-estado"></p>
+    </div>
+
+    <!-- La voz la pone el aparato: sin señal solo sirven las que tiene dentro -->
+    <div id="d-aviso-voz" class="hidden rounded-lg bg-error-container/15 border border-error/25 p-card-padding-sm">
+      <p class="font-sans text-label-md text-error flex items-center gap-1.5 mb-element-gap-sm">
+        <span translate="no" class="material-symbols-outlined text-[18px]">voice_over_off</span>
+        <span data-el="titulo">Sin señal no tendrás voz para este capítulo</span>
+      </p>
+      <p class="font-sans text-body-sm text-on-surface-variant" data-el="texto"></p>
+    </div>
+
+    <div class="flex items-center justify-between gap-element-gap-md flex-wrap">
+      <span class="font-sans text-body-sm rd-muted" id="d-pendiente"></span>
+      <button id="d-borrar" type="button" class="font-sans text-label-sm text-outline hover:text-error transition-colors underline">
+        Borrar lo descargado
+      </button>
+    </div>
+  </div>
+</div>
+
 <!-- Lectura -->
 <!-- Lector en voz alta -->
 <div id="tts" role="toolbar" aria-label="Lectura en voz alta">
@@ -304,11 +359,13 @@
 </main>
 
 <script src="/js/app.js"></script>
+<script src="/js/offline.js"></script>
 <script>
 const params = new URLSearchParams(location.search);
 const duelId = params.get('duelo');
 let current = parseInt(params.get('cap'), 10) || 1;
 let duelInfo = null;
+let sinSenal = false; // el capítulo que se está viendo salió de lo descargado
 
 /* ---------- Preferencias de lectura ---------- */
 const PREFS_KEY = 'readerPrefs';
@@ -346,9 +403,112 @@ function applyPrefs() {
   if (typeof remedirYActualizar === 'function') setTimeout(remedirYActualizar, 0);
 }
 
-document.getElementById('btn-settings').addEventListener('click', () =>
-  document.getElementById('settings').classList.toggle('hidden')
-);
+document.getElementById('btn-settings').addEventListener('click', () => {
+  document.getElementById('descargas').classList.add('hidden');
+  document.getElementById('settings').classList.toggle('hidden');
+});
+
+/* ---------- Panel de descargas ---------- */
+
+document.getElementById('btn-descargas').addEventListener('click', () => {
+  document.getElementById('settings').classList.add('hidden');
+  const p = document.getElementById('descargas');
+  p.classList.toggle('hidden');
+  if (!p.classList.contains('hidden')) refrescarDescargas();
+});
+
+// Cuántos capítulos hay guardados y desde dónde, para que se vea de un vistazo.
+async function refrescarDescargas() {
+  const resumen = document.getElementById('d-resumen');
+  const badge = document.getElementById('d-count');
+  if (!window.Offline || !Offline.disponible) {
+    resumen.textContent = 'Este navegador no puede guardar capítulos para leer sin señal.';
+    document.getElementById('d-bajar').disabled = true;
+    return;
+  }
+  const ns = await Offline.guardados(duelId).catch(() => []);
+  if (ns.length === 0) {
+    resumen.textContent = 'Todavía no tienes capítulos guardados en este teléfono.';
+    badge.classList.add('hidden');
+  } else {
+    const tramos = [];
+    let ini = ns[0];
+    for (let i = 1; i <= ns.length; i++) {
+      if (i === ns.length || ns[i] !== ns[i - 1] + 1) {
+        tramos.push(ini === ns[i - 1] ? `${ini}` : `${ini}–${ns[i - 1]}`);
+        ini = ns[i];
+      }
+    }
+    resumen.textContent = `${ns.length} capítulos guardados en este teléfono (${tramos.slice(0, 4).join(', ')}${tramos.length > 4 ? '…' : ''}).`;
+    badge.textContent = ns.length > 99 ? '99+' : String(ns.length);
+    badge.classList.remove('hidden');
+  }
+  pintarPendiente();
+  avisarVozSinSenal();
+}
+
+// La voz la pone el aparato. Sin señal solo suenan las que tiene instaladas
+// dentro; las de Google se quedan mudas en cuanto se cae la conexión.
+function avisarVozSinSenal() {
+  const caja = document.getElementById('d-aviso-voz');
+  if (!caja) return;
+  if (!soporteVoz || !IDIOMA_CAP || VOCES.length === 0) { caja.classList.add('hidden'); return; }
+  const propias = vocesDe(IDIOMA_CAP).filter((v) => v.localService);
+  if (propias.length > 0) {
+    caja.classList.add('hidden');
+    return;
+  }
+  const idioma = NOMBRE_IDIOMA[IDIOMA_CAP] || IDIOMA_CAP;
+  caja.querySelector('[data-el="titulo"]').textContent = `Sin señal no tendrás voz en ${idioma}`;
+  caja.querySelector('[data-el="texto"]').textContent =
+    `Las voces de este aparato para ${idioma} necesitan internet. El texto se leerá igual sin señal, pero no sonará. ` +
+    'Para que suene, instala la voz sin conexión desde los ajustes de voz del aparato y vuelve aquí.';
+  caja.classList.remove('hidden');
+}
+
+document.getElementById('d-bajar').addEventListener('click', async () => {
+  const boton = document.getElementById('d-bajar');
+  const campo = document.getElementById('d-cuantos');
+  const cuantos = Math.min(300, Math.max(1, parseInt(campo.value, 10) || 1));
+  campo.value = cuantos;
+  const caja = document.getElementById('d-progreso');
+  const barra = document.getElementById('d-barra');
+  const estado = document.getElementById('d-estado');
+
+  boton.disabled = true;
+  caja.classList.remove('hidden');
+  barra.style.width = '0%';
+  estado.textContent = 'Preparando…';
+
+  const r = await Offline.descargar(duelId, current, cuantos, (p) => {
+    const pct = p.total ? Math.round((p.hecho / p.total) * 100) : 100;
+    barra.style.width = pct + '%';
+    estado.textContent = p.fin
+      ? `${p.guardados} capítulos guardados.`
+      : `Bajando el capítulo ${p.numero}… (${p.hecho} de ${p.total})`;
+  }).catch(() => null);
+
+  boton.disabled = false;
+  if (!r) {
+    estado.textContent = 'No se pudo guardar nada. Revisa la conexión y vuelve a intentarlo.';
+  } else if (r.fallados.length) {
+    estado.textContent = `${r.guardados} guardados. Se quedaron fuera ${r.fallados.length}: ${r.fallados[0].motivo}.`;
+  } else if (r.total === 0) {
+    estado.textContent = 'Ya tenías guardados todos esos capítulos.';
+  }
+  refrescarDescargas();
+});
+
+document.getElementById('d-borrar').addEventListener('click', async () => {
+  if (!confirm('¿Borrar los capítulos descargados en este teléfono? Se podrán volver a descargar con señal.')) return;
+  const n = await Offline.borrar(duelId).catch(() => 0);
+  document.getElementById('d-progreso').classList.add('hidden');
+  toast(n ? `${n} capítulos borrados del teléfono` : 'No había nada que borrar', 'ok');
+  refrescarDescargas();
+});
+
+// En cuanto vuelve la señal se manda lo que quedó pendiente, sin tocar nada.
+window.addEventListener('online', sincronizarAvance);
 document.querySelectorAll('.opt-font').forEach((b) => b.addEventListener('click', () => { prefs.font = b.dataset.font; applyPrefs(); }));
 document.querySelectorAll('.opt-lh').forEach((b) => b.addEventListener('click', () => { prefs.lh = b.dataset.lh; applyPrefs(); }));
 document.querySelectorAll('.opt-w').forEach((b) => b.addEventListener('click', () => { prefs.w = b.dataset.w; applyPrefs(); }));
@@ -1013,6 +1173,9 @@ function cargarVoces() {
     ? `${VOCES.length} voces · ${delCap.length} en ${NOMBRE_IDIOMA[IDIOMA_CAP]}`
     : `${VOCES.length} voces`;
   pintarAvisoVoces();
+  // La lista llega tarde en Android: el aviso de "sin señal no habrá voz" se
+  // repinta aquí, cuando ya se sabe de verdad qué voces hay.
+  if (typeof avisarVozSinSenal === 'function') avisarVozSinSenal();
 }
 
 /* Las voces las instala el sistema, no la página: aquí solo se puede decir
@@ -1574,9 +1737,10 @@ async function loadChapter(n, push = true) {
   SUBRAYADOS = [];
   PREGUNTAS = [];
   try {
-    const { chapter, duel } = await api(`/api/duels/${duelId}/chapters/${n}`);
+    const { chapter, duel, local } = await traerCapitulo(n);
     duelInfo = duel;
     current = chapter.number;
+    sinSenal = local;
 
     document.getElementById('book-title').textContent = duel.bookTitle;
     iniciarSesion(chapter.number, chapter.body);
@@ -1584,7 +1748,8 @@ async function loadChapter(n, push = true) {
     // suyas; si no, con 240 ppm.
     const minutos = Math.max(1, Math.round(sesion.words / (duel.wpm || 240)));
     document.getElementById('chapter-label').innerHTML =
-      `Capítulo ${chapter.number} de ${duel.totalChapters} · <span id="chapter-pct" class="text-secondary font-semibold">0%</span> · ~${minutos} min`;
+      `Capítulo ${chapter.number} de ${duel.totalChapters} · <span id="chapter-pct" class="text-secondary font-semibold">0%</span> · ~${minutos} min` +
+      (local ? ' · <span class="text-primary">sin señal</span>' : '');
     document.getElementById('chapter-kicker').textContent = `Capítulo ${chapter.number}`;
     document.getElementById('chapter-title').textContent = chapter.title || `Capítulo ${chapter.number}`;
     renderBody(chapter.body);
@@ -1655,7 +1820,66 @@ async function markUpTo(n) {
     duelInfo.myRead = duel.myStats.chaptersRead;
     if (duel.status === 'finished' && duel.iWon) toast('🏆 ¡Terminaste el libro! Eres el campeón del duelo', 'ok');
     else toast(`Capítulo ${n} registrado ✓`, 'ok');
-  } catch (err) { toast(err.message); }
+  } catch (err) {
+    // Sin señal el avance no se pierde: se apunta aquí y sale en cuanto vuelva.
+    // Basta el número más alto, porque el servidor marca todo lo anterior.
+    if (window.Offline && Offline.disponible && !Offline.hayRed()) {
+      await Offline.anotarAvance(duelId, n).catch(() => {});
+      duelInfo.myRead = Math.max(duelInfo.myRead || 0, n);
+      pintarPendiente();
+      toast(`Capítulo ${n} guardado · se enviará al volver la señal`, 'ok');
+    } else {
+      toast(err.message);
+    }
+  }
+}
+
+/* ---------- Lectura sin señal ---------- */
+
+// Con señal manda el servidor; sin ella, lo que haya descargado el teléfono.
+async function traerCapitulo(n) {
+  try {
+    const d = await api(`/api/duels/${duelId}/chapters/${n}`);
+    return { chapter: d.chapter, duel: d.duel, local: false };
+  } catch (err) {
+    const g = window.Offline && Offline.disponible ? await Offline.leer(duelId, n).catch(() => null) : null;
+    if (!g) throw err;
+    const gd = g.duel || {};
+    return {
+      chapter: g.chapter,
+      duel: {
+        id: duelId,
+        bookTitle: gd.bookTitle || (duelInfo && duelInfo.bookTitle) || 'Sin señal',
+        totalChapters: gd.totalChapters || (duelInfo && duelInfo.totalChapters) || n,
+        status: (duelInfo && duelInfo.status) || 'active',
+        myRead: (duelInfo && duelInfo.myRead) || 0,
+        wpm: gd.wpm || 0,
+      },
+      local: true,
+    };
+  }
+}
+
+// Manda el avance que quedó pendiente. Se llama al abrir y cada vez que vuelve
+// la señal; si el servidor no contesta, la anotación se queda para la próxima.
+async function sincronizarAvance() {
+  if (!window.Offline || !Offline.disponible || !duelId) return;
+  const r = await Offline.sincronizar(duelId).catch(() => ({ enviado: false }));
+  if (r.enviado) {
+    if (r.duel && r.duel.myStats) duelInfo && (duelInfo.myRead = r.duel.myStats.chaptersRead);
+    toast(`Avance enviado: capítulo ${r.upTo} ✓`, 'ok');
+  }
+  pintarPendiente();
+}
+
+function pintarPendiente() {
+  const el = document.getElementById('d-pendiente');
+  if (!el || !window.Offline || !Offline.disponible) return;
+  Offline.avancePendiente(duelId)
+    .then((upTo) => {
+      el.textContent = upTo ? `Pendiente de enviar: hasta el capítulo ${upTo}` : '';
+    })
+    .catch(() => {});
 }
 
 document.getElementById('btn-next').addEventListener('click', async () => {
@@ -1678,7 +1902,14 @@ document.addEventListener('keydown', (e) => {
 });
 
 (async () => {
-  try { await api('/api/me'); } catch { window.location.href = '/'; return; }
+  try {
+    await api('/api/me');
+  } catch {
+    // Sin señal no hay forma de comprobar la sesión. Echar al usuario a la
+    // portada ahí sería dejarlo sin lo que ya tiene descargado, así que solo
+    // se manda fuera cuando sí había red y aun así falló.
+    if (!window.Offline || !Offline.disponible || Offline.hayRed()) { window.location.href = '/'; return; }
+  }
   if (!duelId) { window.location.href = '/duelos'; return; }
   document.getElementById('back-link').href = '/duelo?id=' + duelId;
   document.getElementById('btn-duel').href = '/duelo?id=' + duelId;
@@ -1688,6 +1919,10 @@ document.addEventListener('keydown', (e) => {
   applyPrefs();
   await loadChapter(current, false);
   history.replaceState({ n: current }, '', `/leer?duelo=${duelId}&cap=${current}`);
+  // Lo guardado y lo pendiente, para que el número del icono salga desde el
+  // primer momento y el avance de ayer sin señal se envíe sin pedir nada.
+  refrescarDescargas();
+  sincronizarAvance();
 })();
 </script>
 </body>
