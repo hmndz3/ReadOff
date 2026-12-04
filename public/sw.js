@@ -50,16 +50,22 @@ self.addEventListener('activate', (e) => {
 
 // Primero la red y, si no hay, lo guardado. Se usa para las páginas: así una
 // versión nueva se ve en cuanto hay señal, sin esperar a que caduque nada.
+//
+// La copia se guarda bajo la dirección sin parámetros. /leer?duelo=3&cap=1108
+// y /leer?duelo=3&cap=1109 son la misma página — lo que cambia es lo que pide
+// después — así que guardarlas por separado llenaría el teléfono de copias
+// idénticas, una por cada capítulo que se abra.
 async function redPrimero(req) {
+  const clave = new URL(req.url).pathname;
   try {
     const res = await fetch(req);
     if (res && res.ok) {
       const c = await caches.open(VERSION);
-      c.put(req, res.clone());
+      c.put(clave, res.clone());
     }
     return res;
   } catch (e) {
-    const guardado = await caches.match(req);
+    const guardado = await caches.match(clave);
     if (guardado) return guardado;
     throw e;
   }
