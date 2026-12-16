@@ -64,6 +64,13 @@ chikari.moe está detrás de Cloudflare y bloquea las IP de los centros de datos
    PRELOAD_TOKEN=tu-token node scripts/precargar.js 1301 1432
    ```
 
+   En PowerShell (Windows) esa sintaxis no vale, porque `VARIABLE=valor comando` es de bash. Ahí va en dos líneas, y así el token no queda en el historial:
+
+   ```powershell
+   $env:PRELOAD_TOKEN = Read-Host "PRELOAD_TOKEN"
+   node scripts/precargar.js 1301 1432
+   ```
+
    El primer número es desde dónde y el segundo hasta dónde (si lo omites, baja 20 capítulos). Puede ser el libro entero: lo que ya está guardado no se vuelve a pedir, así que repetir un rango grande solo baja los huecos.
 
 El lector no te deja llegar a ciegas al final de lo sembrado: el panel de descargas dice hasta qué capítulo llega el texto del servidor, avisa cuando quedan diez o menos, y si aun así te topas con uno que falta, la pantalla de error trae el comando exacto de ese tramo listo para copiar.

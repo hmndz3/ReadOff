@@ -15,6 +15,10 @@
      PRELOAD_TOKEN=... node scripts/precargar.js 1108 1150
      PRELOAD_TOKEN=... node scripts/precargar.js 1 1432      (el libro entero)
 
+   En PowerShell esa primera parte no vale (es sintaxis de bash). Ahí:
+     $env:PRELOAD_TOKEN = Read-Host "PRELOAD_TOKEN"
+     node scripts/precargar.js 1301 1432
+
    El tramo puede ser tan largo como el libro: lo que ya está guardado no se
    vuelve a pedir, así que repetir un rango grande solo baja los huecos.
 
