@@ -362,7 +362,14 @@ async function api(path, options = {}) {
     window.location.href = '/';
     throw new Error('Sesión expirada');
   }
-  if (!res.ok) throw new Error(data.error || 'Error inesperado');
+  if (!res.ok) {
+    // El error lleva pegado lo que contestó el servidor: hay pantallas que no
+    // solo quieren el texto del fallo sino saber cuál fue para ofrecer salida.
+    const err = new Error(data.error || 'Error inesperado');
+    err.status = res.status;
+    err.data = data;
+    throw err;
+  }
   return data;
 }
 

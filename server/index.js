@@ -1018,11 +1018,30 @@ function guardarCapitulo(slug, number, c) {
   return db.prepare('SELECT * FROM chapters WHERE slug = ? AND number = ?').get(slug, number);
 }
 
+/* Hasta dónde llega el texto guardado sin huecos a partir de un capítulo.
+   No interesa cuántos capítulos sueltos hay en el caché sino hasta dónde se
+   lee de corrido: el primer hueco es donde la lectura se para. */
+function cacheSeguidoDesde(slug, desde) {
+  const filas = db
+    .prepare('SELECT number FROM chapters WHERE slug = ? AND number >= ? ORDER BY number')
+    .all(slug, desde);
+  let hasta = desde - 1;
+  for (const f of filas) {
+    if (f.number !== hasta + 1) break;
+    hasta = f.number;
+  }
+  return hasta;
+}
+
 // Un fallo del que no sirve reintentar: el capítulo no está o nos cierran la puerta.
+// El `codigo` viaja hasta el lector: no es lo mismo "este capítulo no existe"
+// que "existe pero a este servidor no le abren", y lo que hay que hacer con
+// cada uno es distinto.
 class ErrorFuente extends Error {
-  constructor(mensaje, definitivo) {
+  constructor(mensaje, definitivo, codigo) {
     super(mensaje);
     this.definitivo = definitivo;
+    this.codigo = codigo || 'fuente';
   }
 }
 
@@ -1041,16 +1060,16 @@ async function fetchChapter(slug, number) {
         headers: UA,
         signal: AbortSignal.timeout(FETCH_TIMEOUT),
       });
-      if (r.status === 404) throw new ErrorFuente('Ese capítulo no existe todavía', true);
+      if (r.status === 404) throw new ErrorFuente('Ese capítulo no existe todavía', true, 'no-existe');
       if (r.status === 403)
-        throw new ErrorFuente('La fuente está bloqueando a este servidor. Hay que precargar el capítulo.', true);
-      if (!r.ok) throw new ErrorFuente(`La fuente respondió ${r.status}. Vuelve a intentarlo.`, false);
+        throw new ErrorFuente('La fuente está bloqueando a este servidor. Hay que precargar el capítulo.', true, 'bloqueada');
+      if (!r.ok) throw new ErrorFuente(`La fuente respondió ${r.status}. Vuelve a intentarlo.`, false, 'fuente');
       const c = await r.json();
-      if (c.locked) throw new ErrorFuente(c.lock_reason || 'Ese capítulo aún no está disponible', true);
+      if (c.locked) throw new ErrorFuente(c.lock_reason || 'Ese capítulo aún no está disponible', true, 'no-existe');
       return guardarCapitulo(slug, number, c);
     } catch (e) {
       if (e instanceof ErrorFuente && e.definitivo) throw e;
-      ultimo = e instanceof ErrorFuente ? e : new ErrorFuente('No se pudo obtener el capítulo. Vuelve a intentarlo.', false);
+      ultimo = e instanceof ErrorFuente ? e : new ErrorFuente('No se pudo obtener el capítulo. Vuelve a intentarlo.', false, 'red');
       if (intento < REINTENTOS) await new Promise((r) => setTimeout(r, 400 * intento));
     }
   }
@@ -1073,11 +1092,16 @@ function preloadAuth(req, res, next) {
   next();
 }
 
+// Un duelo no pasa de 2500 capítulos, así que sembrar ese tramo de una vez es
+// sembrar el libro entero: antes el tope era 1000 y obligaba a partir el libro
+// en trozos a mano.
+const MAX_CAPITULOS = 2500;
+
 function rangoPedido(req) {
   const desde = parseInt(req.query.desde, 10);
   const hasta = parseInt(req.query.hasta, 10);
   if (!Number.isInteger(desde) || !Number.isInteger(hasta)) return null;
-  if (desde < 1 || hasta < desde || hasta - desde > 1000) return null;
+  if (desde < 1 || hasta < desde || hasta - desde >= MAX_CAPITULOS) return null;
   return { desde, hasta };
 }
 
@@ -1146,8 +1170,34 @@ app.get('/api/duels/:id/chapters/:n', auth, async (req, res) => {
       },
     });
   } catch (e) {
-    res.status(502).json({ error: e.message });
+    const codigo = e instanceof ErrorFuente ? e.codigo : 'red';
+    res.status(502).json({
+      error: e.message,
+      codigo,
+      // Con esto el lector puede decir qué comando sembraría justo este tramo
+      // en vez de dejar al lector delante de un error sin salida.
+      siembra:
+        codigo === 'bloqueada'
+          ? { slug: duel.source_slug, desde: n, total: duel.total_chapters }
+          : undefined,
+    });
   }
+});
+
+// Hasta dónde puede seguir leyendo sin tropezar con un capítulo sin sembrar.
+// El lector lo pregunta para avisar antes de chocar con el final del caché.
+app.get('/api/duels/:id/cache', auth, (req, res) => {
+  const duel = getMyDuel(req, res);
+  if (!duel) return;
+  if (!duel.source_slug) return res.json({ slug: null, desde: 1, hasta: 0, total: duel.total_chapters });
+  const pedido = parseInt(req.query.desde, 10);
+  const desde = Math.min(Math.max(1, Number.isInteger(pedido) ? pedido : 1), duel.total_chapters);
+  res.json({
+    slug: duel.source_slug,
+    desde,
+    hasta: Math.min(cacheSeguidoDesde(duel.source_slug, desde), duel.total_chapters),
+    total: duel.total_chapters,
+  });
 });
 
 // Marca capítulos leídos hasta `upTo` (usado al avanzar de capítulo en el lector)

@@ -53,6 +53,21 @@ Abre http://localhost:3000. Los datos se guardan en `data/` (SQLite + portadas).
 5. En *Settings* → **Networking** → **Generate Domain** para obtener tu URL pública (`xxxx.up.railway.app`).
 6. ¡Listo! Comparte la URL con tu rival y a leer.
 
+## Sembrar capítulos (cuando la fuente bloquea al servidor)
+
+chikari.moe está detrás de Cloudflare y bloquea las IP de los centros de datos: el mismo capítulo que se abre sin problema desde tu casa devuelve **403** desde Railway. Por eso el texto que el servidor todavía no tiene se siembra desde fuera, con una máquina a la que sí le abren.
+
+1. En Railway, variable `PRELOAD_TOKEN` con una cadena larga aleatoria.
+2. En tu computadora, dentro de la carpeta del repo:
+
+   ```bash
+   PRELOAD_TOKEN=tu-token node scripts/precargar.js 1301 1432
+   ```
+
+   El primer número es desde dónde y el segundo hasta dónde (si lo omites, baja 20 capítulos). Puede ser el libro entero: lo que ya está guardado no se vuelve a pedir, así que repetir un rango grande solo baja los huecos.
+
+El lector no te deja llegar a ciegas al final de lo sembrado: el panel de descargas dice hasta qué capítulo llega el texto del servidor, avisa cuando quedan diez o menos, y si aun así te topas con uno que falta, la pantalla de error trae el comando exacto de ese tramo listo para copiar.
+
 ## Stack
 
 - **Backend**: Node.js + Express + SQLite (`better-sqlite3`), JWT en cookie httpOnly, `bcryptjs`, `multer` para portadas.

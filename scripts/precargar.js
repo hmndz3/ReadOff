@@ -13,6 +13,10 @@
    Correr con:
      PRELOAD_TOKEN=... node scripts/precargar.js 1108        (1108 a 1127)
      PRELOAD_TOKEN=... node scripts/precargar.js 1108 1150
+     PRELOAD_TOKEN=... node scripts/precargar.js 1 1432      (el libro entero)
+
+   El tramo puede ser tan largo como el libro: lo que ya está guardado no se
+   vuelve a pedir, así que repetir un rango grande solo baja los huecos.
 
    Variables:
      PRELOAD_TOKEN  obligatoria, la misma que tenga el servidor

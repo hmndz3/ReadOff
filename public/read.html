@@ -228,6 +228,7 @@
         Leer sin señal
       </p>
       <p class="font-sans text-body-sm rd-muted mt-1" id="d-resumen">Comprobando lo que tienes guardado…</p>
+      <p class="font-sans text-body-sm rd-muted mt-1" id="d-servidor"></p>
     </div>
 
     <div class="flex items-center justify-between gap-element-gap-md flex-wrap">
@@ -334,6 +335,23 @@
     <div id="error-box" class="hidden flex-col items-center text-center gap-element-gap-md py-24">
       <span translate="no" class="material-symbols-outlined text-error text-[40px]">error</span>
       <p class="font-sans text-body-md rd-muted" id="error-msg"></p>
+
+      <!-- Cuando la fuente le cierra la puerta al servidor no hay nada que
+           reintentar: el texto lo tiene que traer una máquina de fuera. Aquí
+           va el comando ya con los números de este capítulo, para no tener
+           que acordarse de cómo era. -->
+      <div id="error-siembra" class="hidden w-full max-w-[520px] text-left rounded-lg bg-surface-container-lowest border border-surface-container-highest p-card-padding-sm flex flex-col gap-element-gap-sm">
+        <p class="font-sans text-label-md text-on-surface flex items-center gap-1.5">
+          <span translate="no" class="material-symbols-outlined text-[18px] text-primary">cloud_download</span>
+          Este tramo hay que sembrarlo desde tu computadora
+        </p>
+        <p class="font-sans text-body-sm rd-muted" data-el="texto"></p>
+        <code id="error-cmd" class="block rounded-lg bg-surface-container-high px-3 py-2 font-mono text-body-sm text-on-surface break-all"></code>
+        <button id="error-copiar" type="button" class="self-start inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-surface-container-high hover:bg-surface-container-highest text-on-surface-variant hover:text-primary font-sans text-label-md transition-all active:scale-95">
+          <span translate="no" class="material-symbols-outlined text-[18px]">content_copy</span> Copiar el comando
+        </button>
+      </div>
+
       <button id="error-retry" type="button" class="inline-flex items-center gap-1.5 px-5 py-3 rounded-lg bg-primary-container hover:bg-tertiary-fixed-dim text-on-primary-container font-sans text-label-md font-bold transition-all active:scale-95 disabled:opacity-40 disabled:pointer-events-none">
         <span translate="no" class="material-symbols-outlined text-[18px]">refresh</span><span>Reintentar</span>
       </button>
@@ -465,6 +483,68 @@ function avisarVozSinSenal() {
     'Para que suene, instala la voz sin conexión desde los ajustes de voz del aparato y vuelve aquí.';
   caja.classList.remove('hidden');
 }
+
+/* Hasta dónde llega el texto que el servidor ya tiene guardado.
+   Avisa antes de chocar, no después: enterarse de que falta el capítulo
+   siguiente cuando ya le diste a "Siguiente" llega tarde, porque sembrarlo
+   hay que hacerlo desde otra máquina y eso no se resuelve en el momento. */
+const MARGEN_AVISO = 10; // capítulos de colchón antes de quedarse sin texto
+let avisadoHasta = 0;
+
+async function refrescarCobertura() {
+  const el = document.getElementById('d-servidor');
+  if (!el) return;
+  let d;
+  try {
+    d = await api(`/api/duels/${duelId}/cache?desde=${current}`);
+  } catch {
+    el.textContent = ''; // sin señal no se puede saber, y no es momento de dar la lata
+    return;
+  }
+  if (!d.slug) { el.textContent = ''; return; }
+  if (d.hasta >= d.total) {
+    el.textContent = `El servidor ya tiene el libro entero guardado (hasta el ${d.total}).`;
+    return;
+  }
+  const quedan = Math.max(0, d.hasta - current);
+  el.textContent = `El servidor tiene texto seguido hasta el capítulo ${d.hasta} de ${d.total}.`;
+  // Un aviso por tramo sembrado: repetirlo en cada capítulo sería ruido.
+  if (quedan <= MARGEN_AVISO && avisadoHasta !== d.hasta) {
+    avisadoHasta = d.hasta;
+    toast(
+      quedan === 0
+        ? `El servidor se queda sin texto en este capítulo: siembra desde el ${d.hasta + 1}`
+        : `Te quedan ${quedan} capítulos sembrados: siembra más antes de llegar al ${d.hasta}`
+    );
+  }
+}
+
+/* Qué ofrecer cuando el capítulo no llega. Si la fuente le cierra la puerta al
+   servidor, reintentar no cambia nada: hace falta sembrarlo desde fuera, así
+   que se enseña el comando exacto de este tramo en vez de un error ciego. */
+function mostrarSiembra(n, err) {
+  const caja = document.getElementById('error-siembra');
+  const datos = (err && err.data) || {};
+  if (datos.codigo !== 'bloqueada' || !datos.siembra) { caja.classList.add('hidden'); return; }
+  const total = Math.max(n, datos.siembra.total || (duelInfo && duelInfo.totalChapters) || n);
+  caja.querySelector('[data-el="texto"]').textContent =
+    `chikari.moe no le abre a este servidor, así que el capítulo ${n} tiene que llegar desde fuera. ` +
+    'En la carpeta de ReadOff de tu computadora, con el mismo PRELOAD_TOKEN que tiene el servidor, ' +
+    'y volviendo aquí a Reintentar cuando termine:';
+  document.getElementById('error-cmd').textContent =
+    `PRELOAD_TOKEN=TU_TOKEN node scripts/precargar.js ${n} ${total}`;
+  caja.classList.remove('hidden');
+}
+
+document.getElementById('error-copiar').addEventListener('click', async () => {
+  const cmd = document.getElementById('error-cmd').textContent;
+  try {
+    await navigator.clipboard.writeText(cmd);
+    toast('Comando copiado ✓', 'ok');
+  } catch {
+    toast('Este navegador no deja copiar solo: selecciónalo a mano');
+  }
+});
 
 document.getElementById('d-bajar').addEventListener('click', async () => {
   const boton = document.getElementById('d-bajar');
@@ -1727,6 +1807,7 @@ async function loadChapter(n, push = true) {
   document.getElementById('nav-bottom').classList.add('hidden');
   document.getElementById('error-box').classList.add('hidden');
   document.getElementById('error-box').classList.remove('flex');
+  document.getElementById('error-siembra').classList.add('hidden');
   // Las marcas y las frases del capítulo anterior no valen para este.
   const seguiaLeyendo = hablando && !pausado;
   pararVoz();
@@ -1786,6 +1867,7 @@ async function loadChapter(n, push = true) {
     cargarVoces();
 
     cargarMarcas(chapter.number); // subrayados y preguntas, sin frenar la lectura
+    if (!local) refrescarCobertura(); // avisa a tiempo de que se acaba lo sembrado
 
     // Si estabas escuchando, la voz sigue con el capítulo nuevo.
     if (document.getElementById('tts').classList.contains('ver')) {
@@ -1798,6 +1880,7 @@ async function loadChapter(n, push = true) {
   } catch (err) {
     document.getElementById('loading').classList.add('hidden');
     document.getElementById('error-msg').textContent = err.message;
+    mostrarSiembra(n, err);
     const box = document.getElementById('error-box');
     box.classList.remove('hidden');
     box.classList.add('flex');

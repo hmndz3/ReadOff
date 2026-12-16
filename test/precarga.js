@@ -72,6 +72,11 @@ function revisarLector() {
   const src = fs.readFileSync(path.join(__dirname, '..', 'public', 'read.html'), 'utf8');
   ok(/id="error-retry"/.test(src), 'la pantalla de error tiene botón de reintentar');
   ok(/error-retry'\)[\s\S]{0,200}loadChapter\(/.test(src), 'y el botón vuelve a pedir el mismo capítulo');
+  // Reintentar no sirve de nada si a quien le cierran la puerta es al
+  // servidor: ahí lo único que destraba es sembrar el tramo desde fuera.
+  ok(/id="error-siembra"/.test(src), 'y cuando la fuente bloquea al servidor explica que hay que sembrar');
+  ok(/precargar\.js \$\{n\} \$\{total\}/.test(src), 'con el comando ya hecho para ese tramo');
+  ok(/cache\?desde=\$\{current\}/.test(src), 'el lector mira hasta dónde llega lo sembrado');
 }
 
 // El guion de precarga no debe pedirle nada a la fuente que ya esté guardado.
@@ -140,6 +145,30 @@ async function main() {
     ok(r.status === 200, 'el capítulo 1108 se abre', r.data);
     ok(r.data.chapter && r.data.chapter.body === texto, 'con el texto que se sembró', r.data.chapter && r.data.chapter.title);
     ok(r.data.chapter && r.data.chapter.title === 'Chapter 1108 - Prueba', 'y con su título', r.data.chapter && r.data.chapter.title);
+
+    seccion('Hasta dónde se puede leer de corrido');
+    r = await pedir('GET', `/api/duels/${duelo}/cache?desde=1108`);
+    ok(r.status === 200 && r.data.hasta === 1108, 'lo sembrado llega hasta el 1108', r.data);
+    ok(r.data.total === 1432, 'y sabe de cuántos capítulos es el libro', r.data);
+
+    // Un capítulo suelto al otro lado de un hueco no alarga nada: la lectura
+    // se para en el hueco, que es lo que hay que avisar.
+    await pedir('PUT', `/api/source/${SLUG}/chapters/1110`, { title: 'X', body: texto }, conToken);
+    r = await pedir('GET', `/api/duels/${duelo}/cache?desde=1108`);
+    ok(r.data.hasta === 1108, 'un capítulo suelto tras un hueco no cuenta', r.data);
+
+    await pedir('PUT', `/api/source/${SLUG}/chapters/1109`, { title: 'X', body: texto }, conToken);
+    r = await pedir('GET', `/api/duels/${duelo}/cache?desde=1108`);
+    ok(r.data.hasta === 1110, 'al tapar el hueco el tramo llega hasta el 1110', r.data);
+
+    r = await pedir('GET', `/api/duels/${duelo}/cache?desde=1200`);
+    ok(r.data.hasta === 1199, 'desde un capítulo sin sembrar no hay nada por delante', r.data);
+
+    seccion('La siembra acepta el libro entero de una vez');
+    r = await pedir('GET', `/api/source/${SLUG}/faltantes?desde=1&hasta=1432`, undefined, conToken);
+    ok(r.status === 200 && r.data.faltan.length === 1429, 'un tramo de 1432 capítulos vale', r.data.faltan && r.data.faltan.length);
+    r = await pedir('GET', `/api/source/${SLUG}/faltantes?desde=1&hasta=3000`, undefined, conToken);
+    ok(r.status === 400, 'pero más que el duelo más largo posible, no', r.data);
 
     seccion('La página del lector y el guion');
     revisarLector();
