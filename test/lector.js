@@ -494,6 +494,29 @@ async function soltarReloj(rl, vueltas = 400) {
     ok(/reinicia la tablet/i.test(d.final), 'manda reiniciar el aparato, que es lo único que queda', d.final);
   }
 
+  seccion('Las herramientas de la barra se abren desde un solo bot\u00f3n');
+  {
+    const html = fs.readFileSync(path.join(__dirname, '..', 'public', 'read.html'), 'utf8');
+    const iMenu = html.indexOf('id="menu-mas"');
+    const iFin = html.indexOf('<!-- Panel de ajustes -->');
+    ok(html.indexOf('id="btn-mas"') < iMenu && iMenu > 0, 'la barra lleva el bot\u00f3n que despliega el men\u00fa');
+    ['btn-voz', 'link-preguntas', 'btn-descargas', 'btn-settings'].forEach((id) => {
+      const i = html.indexOf(`id="${id}"`);
+      ok(i > iMenu && i < iFin, `${id} ya no cuelga de la barra, est\u00e1 dentro del men\u00fa`);
+    });
+
+    const { doc } = cargarLector({ voces: [vozFalsa('Esp MX', 'es_MX')] });
+    const btn = doc.getElementById('btn-mas');
+    const menu = doc.getElementById('menu-mas');
+    ok(!menu.classList.contains('ver'), 'al cargar la p\u00e1gina el men\u00fa est\u00e1 recogido');
+    btn.oyentes.click({});
+    ok(menu.classList.contains('ver'), 'al tocar el bot\u00f3n se despliega');
+    ok(doc.getElementById('settings').classList.contains('hidden'), 'abrirlo recoge el panel de ajustes');
+    ok(doc.getElementById('descargas').classList.contains('hidden'), 'y el de descargas');
+    btn.oyentes.click({});
+    ok(!menu.classList.contains('ver'), 'al volver a tocarlo se cierra');
+  }
+
   console.log(`\n${fallos === 0 ? '\u2713' : '\u2717'} ${pruebas - fallos}/${pruebas} comprobaciones`);
   process.exit(fallos === 0 ? 0 : 1);
 })();

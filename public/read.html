@@ -90,6 +90,73 @@
     padding:7px 10px; border-radius:7px; cursor:pointer; }
   #burbuja button:hover{ background:rgb(var(--tk-surface-container-highest)); }
   #burbuja .sep{ width:1px; margin:4px 2px; background:rgb(var(--tk-surface-container-highest)); }
+
+  /* ---------- Menú de herramientas de la cabecera ----------
+     Los cuatro botones sueltos (voz, preguntas, descargas y ajustes) ya no
+     caben con el título, así que viven aquí dentro: la barra queda limpia y el
+     menú se despliega en cascada desde la esquina. */
+  #mas-wrap{ position:relative; }
+  #btn-mas{ position:relative; }
+  #btn-mas[aria-expanded="true"]{ background:rgb(var(--tk-surface-container-high)); color:rgb(var(--tk-primary)); }
+  #btn-mas .mm-caras{ position:relative; display:inline-flex; width:24px; height:24px; align-items:center; justify-content:center; }
+  #btn-mas .mm-caras > span{ position:absolute; transition:opacity .18s ease, transform .34s cubic-bezier(.16,1,.3,1); }
+  #btn-mas .mm-cerrar{ opacity:0; transform:rotate(-90deg) scale(.5); }
+  #btn-mas[aria-expanded="true"] .mm-abrir{ opacity:0; transform:rotate(90deg) scale(.5); }
+  #btn-mas[aria-expanded="true"] .mm-cerrar{ opacity:1; transform:none; }
+
+  /* Punto: hay preguntas o capítulos guardados esperando ahí dentro */
+  #mm-punto{ position:absolute; top:4px; right:4px; width:8px; height:8px; border-radius:999px;
+    background:rgb(var(--tk-secondary-container)); box-shadow:0 0 0 2px rgb(var(--tk-surface));
+    transition:opacity .2s ease, transform .2s ease; }
+  #mm-punto.hidden{ display:none; }
+  #btn-mas[aria-expanded="true"] #mm-punto{ opacity:0; transform:scale(.3); }
+
+  #menu-mas{ position:absolute; top:calc(100% + 12px); right:0; z-index:50;
+    width:min(296px, calc(100vw - 24px)); padding:6px; display:flex; flex-direction:column; gap:2px;
+    background:rgb(var(--tk-surface-container-low)); border:1px solid rgb(var(--tk-surface-container-highest));
+    border-radius:18px; box-shadow:0 26px 52px -20px rgba(0,0,0,.9), 0 4px 12px -6px rgba(0,0,0,.5);
+    transform-origin:top right; opacity:0; visibility:hidden; transform:translateY(-12px) scale(.93);
+    transition:opacity .14s ease, transform .18s cubic-bezier(.4,0,.8,1), visibility 0s linear .18s; }
+  #menu-mas.ver{ opacity:1; visibility:visible; transform:none;
+    transition:opacity .18s ease, transform .42s cubic-bezier(.16,1,.3,1), visibility 0s; }
+
+  /* Cada fila entra un pelín después que la anterior */
+  #menu-mas > *{ opacity:0; transform:translateY(-8px); transition:opacity .1s ease, transform .1s ease; }
+  #menu-mas.ver > *{ opacity:1; transform:none;
+    transition:opacity .24s ease var(--d,0ms), transform .4s cubic-bezier(.16,1,.3,1) var(--d,0ms); }
+  #menu-mas.ver > *:nth-child(1){ --d:30ms }
+  #menu-mas.ver > *:nth-child(2){ --d:62ms }
+  #menu-mas.ver > *:nth-child(3){ --d:94ms }
+  #menu-mas.ver > *:nth-child(4){ --d:118ms }
+  #menu-mas.ver > *:nth-child(n+5){ --d:140ms }
+
+  .mm-item{ display:flex; align-items:center; gap:12px; width:100%; text-align:left; text-decoration:none;
+    padding:9px 11px; border:none; border-radius:12px; background:transparent; cursor:pointer;
+    color:rgb(var(--tk-on-surface)); font-family:'Plus Jakarta Sans',sans-serif;
+    transition:background .14s ease, transform .14s ease; }
+  .mm-item.hidden{ display:none; }
+  .mm-item:hover{ background:rgb(var(--tk-surface-container-high)); }
+  .mm-item:active{ transform:scale(.975); }
+  .mm-item .mm-ico{ display:inline-flex; align-items:center; justify-content:center; flex-shrink:0;
+    width:34px; height:34px; border-radius:11px; background:rgb(var(--tk-surface-container));
+    color:rgb(var(--tk-on-surface-variant));
+    transition:background .14s ease, color .14s ease, transform .3s cubic-bezier(.16,1,.3,1); }
+  .mm-item:hover .mm-ico{ background:rgb(var(--tk-surface-container-highest)); color:rgb(var(--tk-primary)); transform:translateY(-1px); }
+  .mm-item[data-tono="verde"]:hover .mm-ico{ color:rgb(var(--tk-secondary)); }
+  .mm-item .mm-txt{ flex:1; min-width:0; display:flex; flex-direction:column; gap:1px; }
+  .mm-item .mm-tit{ font-size:13.5px; font-weight:700; line-height:1.25; }
+  .mm-item .mm-sub{ font-size:11.5px; font-weight:500; line-height:1.3; color:rgb(var(--tk-outline)); }
+  .mm-pill{ display:inline-flex; align-items:center; justify-content:center; flex-shrink:0;
+    min-width:20px; height:20px; padding:0 6px; border-radius:999px;
+    font-family:'Plus Jakarta Sans',sans-serif; font-size:10px; font-weight:800; }
+  .mm-pill.hidden{ display:none; }
+  .mm-sep{ height:1px; margin:4px 10px; background:rgb(var(--tk-surface-container-highest)); }
+
+  /* Quien pide menos movimiento ve el menú aparecer y ya */
+  @media (prefers-reduced-motion:reduce){
+    #menu-mas, #menu-mas > *, #btn-mas .mm-caras > span, .mm-item, .mm-item .mm-ico, #mm-punto{
+      transition-duration:.01ms !important; }
+  }
   @media (prefers-reduced-motion:reduce){ #chapter-body mark.resaltada{ animation:none } }
 </style>
 </head>
@@ -105,20 +172,50 @@
       <p class="font-serif text-headline-sm text-on-surface truncate leading-tight" id="book-title">…</p>
       <p class="font-sans text-label-sm text-outline truncate" id="chapter-label">Cargando…</p>
     </div>
-    <button id="btn-voz" class="shrink-0 p-2 rounded-lg text-on-surface-variant hover:text-primary hover:bg-surface-container-high transition-all" aria-label="Escuchar el capítulo" type="button">
-      <span translate="no" class="material-symbols-outlined align-middle">headphones</span>
-    </button>
-    <a id="link-preguntas" href="/duelos" class="shrink-0 relative p-2 rounded-lg text-on-surface-variant hover:text-secondary hover:bg-surface-container-high transition-all" aria-label="Preguntas del duelo">
-      <span translate="no" class="material-symbols-outlined align-middle">help</span>
-      <span id="q-count" class="hidden absolute -top-0.5 -right-0.5 min-w-[16px] h-4 px-1 rounded-full bg-secondary-container text-on-secondary-container font-sans text-[9px] font-extrabold leading-4 text-center"></span>
-    </a>
-    <button id="btn-descargas" class="shrink-0 relative p-2 rounded-lg text-on-surface-variant hover:text-primary hover:bg-surface-container-high transition-all" aria-label="Descargar capítulos para leer sin señal" type="button">
-      <span translate="no" class="material-symbols-outlined align-middle">download_for_offline</span>
-      <span id="d-count" class="hidden absolute -top-0.5 -right-0.5 min-w-[16px] h-4 px-1 rounded-full bg-primary-container text-on-primary-container font-sans text-[9px] font-extrabold leading-4 text-center"></span>
-    </button>
-    <button id="btn-settings" class="shrink-0 p-2 rounded-lg text-on-surface-variant hover:text-primary hover:bg-surface-container-high transition-all" aria-label="Ajustes de lectura" type="button">
-      <span translate="no" class="material-symbols-outlined align-middle">text_fields</span>
-    </button>
+    <div id="mas-wrap" class="shrink-0">
+      <button id="btn-mas" class="p-2 rounded-lg text-on-surface-variant hover:text-primary hover:bg-surface-container-high transition-all" type="button" aria-label="Más opciones del lector" aria-haspopup="true" aria-expanded="false" aria-controls="menu-mas">
+        <span class="mm-caras">
+          <span translate="no" class="material-symbols-outlined align-middle mm-abrir">more_vert</span>
+          <span translate="no" class="material-symbols-outlined align-middle mm-cerrar">close</span>
+        </span>
+        <span id="mm-punto" class="hidden"></span>
+      </button>
+
+      <!-- Lo que antes eran cuatro botones en la barra -->
+      <div id="menu-mas" role="menu" aria-labelledby="btn-mas">
+        <button id="btn-voz" class="mm-item" type="button" role="menuitem">
+          <span class="mm-ico"><span translate="no" class="material-symbols-outlined text-[20px]">headphones</span></span>
+          <span class="mm-txt">
+            <span class="mm-tit">Escuchar el capítulo</span>
+            <span class="mm-sub">Que lo lea la voz del aparato</span>
+          </span>
+        </button>
+        <a id="link-preguntas" href="/duelos" class="mm-item" role="menuitem" data-tono="verde">
+          <span class="mm-ico"><span translate="no" class="material-symbols-outlined text-[20px]">help</span></span>
+          <span class="mm-txt">
+            <span class="mm-tit">Preguntas del duelo</span>
+            <span class="mm-sub">Lo que se preguntan ustedes</span>
+          </span>
+          <span id="q-count" class="mm-pill hidden bg-secondary-container text-on-secondary-container"></span>
+        </a>
+        <button id="btn-descargas" class="mm-item" type="button" role="menuitem">
+          <span class="mm-ico"><span translate="no" class="material-symbols-outlined text-[20px]">download_for_offline</span></span>
+          <span class="mm-txt">
+            <span class="mm-tit">Leer sin señal</span>
+            <span class="mm-sub">Guárdalos en este teléfono</span>
+          </span>
+          <span id="d-count" class="mm-pill hidden bg-primary-container text-on-primary-container"></span>
+        </button>
+        <div class="mm-sep"></div>
+        <button id="btn-settings" class="mm-item" type="button" role="menuitem">
+          <span class="mm-ico"><span translate="no" class="material-symbols-outlined text-[20px]">text_fields</span></span>
+          <span class="mm-txt">
+            <span class="mm-tit">Ajustes de lectura</span>
+            <span class="mm-sub">Letra, tamaño, tema y voz</span>
+          </span>
+        </button>
+      </div>
+    </div>
   </div>
   <div class="h-1 bg-surface-container-lowest" title="Progreso del libro">
     <div class="h-full bg-primary-container transition-all duration-300" id="progress-bar" style="width:0%"></div>
@@ -421,6 +518,42 @@ function applyPrefs() {
   if (typeof remedirYActualizar === 'function') setTimeout(remedirYActualizar, 0);
 }
 
+/* ---------- Menú de herramientas de la cabecera ---------- */
+const menuMas = document.getElementById('menu-mas');
+const btnMas = document.getElementById('btn-mas');
+
+function abrirMenuMas(abrir) {
+  const ver = abrir === undefined ? !menuMas.classList.contains('ver') : abrir;
+  menuMas.classList.toggle('ver', ver);
+  btnMas.setAttribute('aria-expanded', ver ? 'true' : 'false');
+  // Los paneles cuelgan justo donde cae el menú: se recogen para no taparse.
+  if (ver) {
+    document.getElementById('settings').classList.add('hidden');
+    document.getElementById('descargas').classList.add('hidden');
+    refrescarDescargas();
+  }
+}
+
+btnMas.addEventListener('click', (e) => {
+  if (e && e.stopPropagation) e.stopPropagation();
+  abrirMenuMas();
+});
+// Elegir una opción cierra el menú y deja a la vista lo que abra cada botón.
+menuMas.addEventListener('click', (e) => { if (e.target.closest('.mm-item')) abrirMenuMas(false); });
+document.addEventListener('click', (e) => {
+  if (!menuMas.classList.contains('ver')) return;
+  if (!menuMas.contains(e.target) && !e.target.closest('#mas-wrap')) abrirMenuMas(false);
+});
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') abrirMenuMas(false); });
+
+// Un punto en el botón avisa de que hay algo esperando dentro del menú.
+function marcarPuntoMas() {
+  const q = document.getElementById('q-count');
+  const d = document.getElementById('d-count');
+  const hay = !q.classList.contains('hidden') || !d.classList.contains('hidden');
+  document.getElementById('mm-punto').classList.toggle('hidden', !hay);
+}
+
 document.getElementById('btn-settings').addEventListener('click', () => {
   document.getElementById('descargas').classList.add('hidden');
   document.getElementById('settings').classList.toggle('hidden');
@@ -461,6 +594,7 @@ async function refrescarDescargas() {
     badge.textContent = ns.length > 99 ? '99+' : String(ns.length);
     badge.classList.remove('hidden');
   }
+  marcarPuntoMas();
   pintarPendiente();
   avisarVozSinSenal();
 }
@@ -713,6 +847,7 @@ function pintarMarcas(remedir) {
   const visibles = PREGUNTAS.length;
   cuenta.textContent = visibles;
   cuenta.classList.toggle('hidden', visibles === 0);
+  marcarPuntoMas();
 
   const aviso = document.getElementById('tapadas');
   const n = PREGUNTAS.filter((q) => q.hidden).length;
